@@ -8,26 +8,28 @@ function getToken() {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
 
+  const headers: Record<string, string> = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(init.headers as Record<string, string> ?? {}),
+  };
+
+  // só manda Content-Type se tiver body
+  if (init.body) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers ?? {}),
-    },
+    headers,
     cache: "no-store",
   });
 
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+
   if (!res.ok) {
-    let msg = `Erro ${res.status}`;
-    try {
-      const body = await res.json();
-      msg = body?.message ?? msg;
-    } catch {}
-    throw new Error(msg);
+    throw new Error(body?.message ?? `Erro ${res.status}`);
   }
 
-  // alguns endpoints podem retornar 204
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  return body as T;
 }

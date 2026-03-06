@@ -25,8 +25,14 @@ export default function TeamTasksTimer({
   const displaySeconds = useMemo(() => summary?.totalSeconds ?? 0, [summary]);
 
   async function refresh() {
-    const s = await timerSummary(orgId, taskId);
-    setSummary(s);
+    try {
+      const s = await timerSummary(orgId, taskId);
+      setSummary(s);
+      setError(null);
+    } catch (e: any) {
+      console.error("Erro no refresh do timer:", e);
+      setError(e.message ?? "Erro inesperado");
+    }
   }
 
   async function onStart() {
@@ -54,13 +60,13 @@ export default function TeamTasksTimer({
       setLoading(false);
     }
   }
-
   useEffect(() => {
-    // carrega primeira vez
-    refresh().catch((e: any) => setError(e.message ?? "Erro ao carregar"));
-    // polling enquanto estiver running
+    refresh();
+  
     const id = setInterval(() => {
-      if (summary?.running) refresh().catch(() => {});
+      if (summary?.running) {
+        refresh();
+      }
     }, 1500);
 
     return () => clearInterval(id);
