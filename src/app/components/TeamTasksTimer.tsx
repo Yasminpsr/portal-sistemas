@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { timerPause, timerStart, timerSummary, TimerSummary } from "../lib/teamtasks.timer";
+import { useEffect, useState } from "react";
+import {
+  timerPause,
+  timerStart,
+  timerStop,
+  timerSummary,
+  TimerSummary,
+} from "../lib/teamtasks.timer";
+import { useTimer } from "../context/TimerContext";
 
 function formatHHMMSS(totalSeconds: number) {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -14,23 +21,32 @@ function formatHHMMSS(totalSeconds: number) {
 export default function TeamTasksTimer({
   orgId,
   taskId,
+  taskTitle,
 }: {
   orgId: string;
   taskId: string;
+  taskTitle?: string;
 }) {
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<TimerSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const displaySeconds = useMemo(() => summary?.totalSeconds ?? 0, [summary]);
+  // 🔥 CONTEXTO GLOBAL (AGORA É A FONTE DE VERDADE)
+  const {
+    liveSeconds,
+    sessionState,
+    start: startGlobal,
+    pause: pauseGlobal,
+    stop: stopGlobal,
+  } = useTimer();
 
-  async function refresh() {
+  async function refreshSummary() {
     try {
       const s = await timerSummary(orgId, taskId);
       setSummary(s);
       setError(null);
     } catch (e: any) {
-      console.error("Erro no refresh do timer:", e);
+      console.error("Erro ao carregar summary:", e);
       setError(e.message ?? "Erro inesperado");
     }
   }
@@ -38,9 +54,14 @@ export default function TeamTasksTimer({
   async function onStart() {
     setError(null);
     setLoading(true);
+
     try {
       await timerStart(orgId, taskId);
-      await refresh();
+
+      // 🔥 ATIVA O TIMER GLOBAL
+      startGlobal(taskId, orgId, taskTitle);
+
+      await refreshSummary();
     } catch (e: any) {
       setError(e.message ?? "Erro ao iniciar");
     } finally {
@@ -51,80 +72,128 @@ export default function TeamTasksTimer({
   async function onPause() {
     setError(null);
     setLoading(true);
+
     try {
       await timerPause(orgId, taskId);
-      await refresh();
+
+      // 🔥 ATUALIZA CONTEXTO
+      pauseGlobal();
+
+      await refreshSummary();
     } catch (e: any) {
       setError(e.message ?? "Erro ao pausar");
     } finally {
       setLoading(false);
     }
   }
-  useEffect(() => {
-    refresh();
-  
-    const id = setInterval(() => {
-      if (summary?.running) {
-        refresh();
-      }
-    }, 1500);
 
-    return () => clearInterval(id);
+  async function onStop() {
+    setError(null);
+    setLoading(true);
+
+    try {
+      if (sessionState === "running") {
+        await timerStop(orgId, taskId);
+      }
+
+      // 🔥 LIMPA CONTEXTO GLOBAL
+      stopGlobal();
+
+      await refreshSummary();
+    } catch (e: any) {
+      setError(e.message ?? "Erro ao finalizar");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refreshSummary();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, taskId, summary?.running]);
+  }, [orgId, taskId]);
+
+  // 🔥 STATUS AGORA VEM DO CONTEXTO (não mais local)
+  const statusLabel =
+    sessionState === "running"
+      ? "Rodando"
+      : sessionState === "paused"
+      ? "Em espera"
+      : "Parado";
+
+  const statusDot =
+    sessionState === "running"
+      ? "bg-emerald-500 animate-pulse"
+      : sessionState === "paused"
+      ? "bg-amber-400"
+      : "bg-gray-400";
+
+  const statusBadge =
+    sessionState === "running"
+      ? "bg-[var(--color-accent)] text-white"
+      : sessionState === "paused"
+      ? "bg-amber-100 text-amber-700"
+      : "bg-black/10 text-black/70";
 
   return (
-    <div className="card space-y-3">
+    <div className="card space-y-3 relative">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-sm font-semibold">Timer</div>
-          <div className="text-xs opacity-70">Task: {taskId}</div>
+          <div className="text-xs opacity-70">
+            Task: {taskTitle ?? taskId}
+          </div>
         </div>
 
-        <span
-          className={[
-            "rounded-full px-2 py-0.5 text-xs",
-            summary?.running ? "bg-[var(--color-accent)] text-white" : "bg-black/10 text-black/70",
-          ].join(" ")}
-        >
-          {summary?.running ? "Rodando" : "Pausado"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className={["h-2.5 w-2.5 rounded-full", statusDot].join(" ")} />
+
+          <span
+            className={[
+              "rounded-full px-2 py-0.5 text-xs",
+              statusBadge,
+            ].join(" ")}
+          >
+            {statusLabel}
+          </span>
+        </div>
       </div>
 
+      {/* 🔥 AGORA USA O CONTEXTO GLOBAL */}
       <div className="text-4xl font-semibold tabular-nums">
-        {formatHHMMSS(displaySeconds)}
+        {formatHHMMSS(liveSeconds)}
       </div>
 
-      {error ? (
-        <div className="text-sm text-red-600">{error}</div>
-      ) : null}
+      {error ? <div className="text-sm text-red-600">{error}</div> : null}
 
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         <button
           className="btn-primary"
           onClick={onStart}
-          disabled={loading || !!summary?.running}
-          title={summary?.running ? "Já está rodando" : "Iniciar"}
+          disabled={loading || sessionState === "running"}
         >
-          Start
+          {sessionState === "paused" ? "Retomar" : "Start"}
         </button>
 
         <button
           className="btn-secondary"
           onClick={onPause}
-          disabled={loading || !summary?.running}
-          title={!summary?.running ? "Não há timer rodando" : "Pausar"}
+          disabled={loading || sessionState !== "running"}
         >
           Pause
         </button>
 
-        <button className="btn-secondary" onClick={() => refresh()} disabled={loading}>
-          Refresh
+        <button
+          className="btn-secondary"
+          onClick={onStop}
+          disabled={loading || sessionState === "idle"}
+        >
+          Stop
         </button>
       </div>
 
       <div className="text-xs opacity-70">
-        Total: {summary?.totalSeconds ?? 0}s • {summary?.totalMinutes ?? 0}m •{" "}
+        Total salvo na task: {summary?.totalSeconds ?? 0}s •{" "}
+        {summary?.totalMinutes ?? 0}m •{" "}
         {(summary?.totalHours ?? 0).toFixed(2)}h
       </div>
     </div>

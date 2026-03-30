@@ -9,11 +9,21 @@ export type TimerSummary = {
 };
 
 export function timerStart(orgId: string, taskId: string) {
-  return apiFetch<void>(`/orgs/${orgId}/tasks/${taskId}/timer/start`, { method: "POST" });
+  return apiFetch<void>(`/orgs/${orgId}/tasks/${taskId}/timer/start`, {
+    method: "POST",
+  });
 }
 
 export function timerPause(orgId: string, taskId: string) {
-  return apiFetch<void>(`/orgs/${orgId}/tasks/${taskId}/timer/pause`, { method: "POST" });
+  return apiFetch<void>(`/orgs/${orgId}/tasks/${taskId}/timer/pause`, {
+    method: "POST",
+  });
+}
+
+export function timerStop(orgId: string, taskId: string) {
+  return apiFetch<void>(`/orgs/${orgId}/tasks/${taskId}/timer/stop`, {
+    method: "POST",
+  });
 }
 
 export function timerSummary(orgId: string, taskId: string) {
