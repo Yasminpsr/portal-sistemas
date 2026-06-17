@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 type SessionState = "idle" | "running" | "paused";
 
@@ -26,74 +26,104 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [sessionState, setSessionState] = useState<SessionState>("idle");
 
-  useEffect(() => {
-    const saved = localStorage.getItem("timerState");
-  
-    if (!saved) return;
-  
-    try {
-      const data = JSON.parse(saved);
-  
-      setOrgId(data.orgId);
-      setTaskId(data.taskId);
-      setTaskTitle(data.taskTitle);
-      setLiveSeconds(data.liveSeconds ?? 0);
-      setSessionState(data.sessionState ?? "idle");
-    } catch (e) {
-      console.error("Erro ao restaurar timer:", e);
-    }
-  }, []);
+  const [baseSeconds, setBaseSeconds] = useState(0);
+  const [startedAtMs, setStartedAtMs] = useState<number | null>(null);
 
-  useEffect(() => {
-    const data = {
-      orgId,
-      taskId,
-      taskTitle,
-      liveSeconds,
-      sessionState,
-    };
-  
-    localStorage.setItem("timerState", JSON.stringify(data));
-  }, [orgId, taskId, taskTitle, liveSeconds, sessionState]);
+  function calculateSeconds(base: number, startedAt: number | null) {
+    if (!startedAt) return base;
+    return base + Math.floor((Date.now() - startedAt) / 1000);
+  }
 
   function start(id: string, org: string, title?: string) {
     setTaskId(id);
     setOrgId(org);
     setTaskTitle(title ?? id);
 
-    // se estiver pausado → continua
-    // se for novo → começa do zero
-    setLiveSeconds((prev) => (sessionState === "paused" ? prev : 0));
+    const base = sessionState === "paused" ? liveSeconds : 0;
 
+    setBaseSeconds(base);
+    setStartedAtMs(Date.now());
+    setLiveSeconds(base);
     setSessionState("running");
   }
 
   function pause() {
+    const current = calculateSeconds(baseSeconds, startedAtMs);
+
+    setLiveSeconds(current);
+    setBaseSeconds(current);
+    setStartedAtMs(null);
     setSessionState("paused");
   }
 
   function stop() {
     setSessionState("idle");
     setLiveSeconds(0);
+    setBaseSeconds(0);
+    setStartedAtMs(null);
 
     setTaskId(null);
     setTaskTitle(null);
     setOrgId(null);
+
+    localStorage.removeItem("timerState");
   }
 
   function tick() {
-    setLiveSeconds((prev) => prev + 1);
+    setLiveSeconds(calculateSeconds(baseSeconds, startedAtMs));
   }
 
   useEffect(() => {
+    const saved = localStorage.getItem("timerState");
+    if (!saved) return;
+
+    try {
+      const data = JSON.parse(saved);
+
+      setOrgId(data.orgId);
+      setTaskId(data.taskId);
+      setTaskTitle(data.taskTitle);
+      setSessionState(data.sessionState ?? "idle");
+      setBaseSeconds(data.baseSeconds ?? data.liveSeconds ?? 0);
+      setStartedAtMs(data.startedAtMs ?? null);
+
+      if (data.sessionState === "running") {
+        setLiveSeconds(
+          calculateSeconds(data.baseSeconds ?? data.liveSeconds ?? 0, data.startedAtMs)
+        );
+      } else {
+        setLiveSeconds(data.liveSeconds ?? 0);
+      }
+    } catch (e) {
+      console.error("Erro ao restaurar timer:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sessionState === "idle") return;
+
+    const data = {
+      orgId,
+      taskId,
+      taskTitle,
+      liveSeconds,
+      sessionState,
+      baseSeconds,
+      startedAtMs,
+    };
+
+    localStorage.setItem("timerState", JSON.stringify(data));
+  }, [orgId, taskId, taskTitle, liveSeconds, sessionState, baseSeconds, startedAtMs]);
+
+  useEffect(() => {
     if (sessionState !== "running") return;
-  
+
     const interval = setInterval(() => {
-      setLiveSeconds((prev) => prev + 1);
+      tick();
     }, 1000);
-  
+
     return () => clearInterval(interval);
-  }, [sessionState]);
+  }, [sessionState, baseSeconds, startedAtMs]);
 
   return (
     <TimerContext.Provider

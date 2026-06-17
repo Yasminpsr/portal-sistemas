@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useTimer } from "../context/TimerContext";
-import { timerPause, timerStop } from "../lib/teamtasks.timer";
+import { timerPause, timerStart, timerStop } from "../lib/teamtasks.timer";
 
 function format(seconds: number) {
   const h = String(Math.floor(seconds / 3600)).padStart(2, "0");
@@ -18,48 +18,49 @@ export default function FloatingTimer() {
     taskTitle,
     liveSeconds,
     sessionState,
+    start,
     pause,
     stop,
     tick,
   } = useTimer();
 
-  // ⏱ contador rodando global
-  useEffect(() => {
-    if (sessionState !== "running") return;
+ 
 
-    const interval = setInterval(() => {
-      tick();
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [sessionState, tick]);
-
-  // ❗ se não tiver timer ativo, não renderiza
+  //  se não tiver timer ativo, não renderiza
   if (!taskId || !orgId) return null;
 
-  async function handlePause() {
+  async function handlePauseOrResume() {
     try {
-      if (orgId && taskId) {
+      if (!orgId || !taskId) return;
+  
+      if (sessionState === "running") {
         await timerPause(orgId, taskId);
-      } else {
-        console.error("orgId or taskId is null");
+        pause();
+  
+        window.dispatchEvent(new Event("timer-summary-refresh"));
+        return;
       }
-      pause();
+  
+      if (sessionState === "paused") {
+        await timerStart(orgId, taskId);
+        start(taskId, orgId, taskTitle ?? taskId);
+      }
     } catch (e) {
-      console.error("Erro ao pausar (floating):", e);
+      console.error("Erro ao pausar/retomar (floating):", e);
     }
   }
 
   async function handleStop() {
     try {
+      if (!orgId || !taskId) return;
+  
       if (sessionState === "running") {
-        if (orgId && taskId) {
-          await timerStop(orgId, taskId);
-        } else {
-          console.error("orgId or taskId is null");
-        }
+        await timerStop(orgId, taskId);
       }
-
+  
+      // Mesmo se estiver pausado, precisa avisar o card central
+      window.dispatchEvent(new Event("timer-summary-refresh"));
+  
       stop();
     } catch (e) {
       console.error("Erro ao parar (floating):", e);
@@ -101,10 +102,10 @@ export default function FloatingTimer() {
       <div className="flex gap-2">
         <button
           className="btn-secondary"
-          onClick={handlePause}
-          disabled={sessionState !== "running"}
+          onClick={handlePauseOrResume}
+          disabled={sessionState === "idle"}
         >
-          Pause
+          {sessionState === "paused" ? "Retomar" : "Pause"}
         </button>
 
         <button

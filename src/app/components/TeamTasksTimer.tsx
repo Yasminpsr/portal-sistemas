@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+
 import {
   timerPause,
   timerStart,
   timerStop,
   timerSummary,
+  timerDailySummary,
   TimerSummary,
+  TimerDailySummary,
 } from "../lib/teamtasks.timer";
+
 import { useTimer } from "../context/TimerContext";
 
 function formatHHMMSS(totalSeconds: number) {
@@ -16,6 +20,15 @@ function formatHHMMSS(totalSeconds: number) {
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
   return `${hh}:${mm}:${ss}`;
+}
+
+function formatHoursMinutes(hours: number) {
+  const totalMinutes = Math.floor(hours * 60);
+
+  const hh = Math.floor(totalMinutes / 60);
+  const mm = totalMinutes % 60;
+
+  return `${hh}h ${mm}m`;
 }
 
 export default function TeamTasksTimer({
@@ -29,6 +42,8 @@ export default function TeamTasksTimer({
 }) {
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<TimerSummary | null>(null);
+  const [dailySummary, setDailySummary] = useState<TimerDailySummary[]>([]);
+  const [monthHours, setMonthHours] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   // 🔥 CONTEXTO GLOBAL (AGORA É A FONTE DE VERDADE)
@@ -44,6 +59,24 @@ export default function TeamTasksTimer({
     try {
       const s = await timerSummary(orgId, taskId);
       setSummary(s);
+      const daily = await timerDailySummary(orgId, taskId);
+
+      setDailySummary(daily);
+
+      const now = new Date();
+
+      const currentMonthSeconds = daily
+        .filter((d) => {
+          const date = new Date(d.date);
+
+          return (
+            date.getMonth() === now.getMonth() &&
+            date.getFullYear() === now.getFullYear()
+          );
+        })
+        .reduce((acc, item) => acc + item.totalSeconds, 0);
+
+      setMonthHours(currentMonthSeconds / 3600);
       setError(null);
     } catch (e: any) {
       console.error("Erro ao carregar summary:", e);
@@ -108,7 +141,15 @@ export default function TeamTasksTimer({
   }
 
   useEffect(() => {
-    refreshSummary();
+    function handleRefresh() {
+      refreshSummary();
+    }
+  
+    window.addEventListener("timer-summary-refresh", handleRefresh);
+  
+    return () => {
+      window.removeEventListener("timer-summary-refresh", handleRefresh);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId, taskId]);
 
@@ -133,6 +174,16 @@ export default function TeamTasksTimer({
       : sessionState === "paused"
       ? "bg-amber-100 text-amber-700"
       : "bg-black/10 text-black/70";
+
+      const todayKey = new Date().toISOString().slice(0, 10);
+
+      const todaySeconds =
+        dailySummary.find((d) => d.date === todayKey)?.totalSeconds ?? 0;
+
+      const todayLabel = new Date().toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+      });
 
   return (
     <div className="card space-y-3 relative">
@@ -191,10 +242,14 @@ export default function TeamTasksTimer({
         </button>
       </div>
 
-      <div className="text-xs opacity-70">
-        Total salvo na task: {summary?.totalSeconds ?? 0}s •{" "}
-        {summary?.totalMinutes ?? 0}m •{" "}
-        {(summary?.totalHours ?? 0).toFixed(2)}h
+      <div className="text-xs opacity-70 space-y-1">
+        <div>
+          Hoje ({todayLabel}): {formatHHMMSS(todaySeconds)}
+        </div>
+
+        <div>
+          Mês atual: {formatHoursMinutes(monthHours)}
+        </div>
       </div>
     </div>
   );

@@ -29,3 +29,19 @@ export function timerStop(orgId: string, taskId: string) {
 export function timerSummary(orgId: string, taskId: string) {
   return apiFetch<TimerSummary>(`/orgs/${orgId}/tasks/${taskId}/timer/summary`);
 }
+
+export type TimerDailySummary = {
+  date: string;
+  totalSeconds: number;
+  totalMinutes: number;
+  totalHours: number;
+};
+
+export async function timerDailySummary(
+  orgId: string,
+  taskId: string
+): Promise<TimerDailySummary[]> {
+  return apiFetch(
+    `/orgs/${orgId}/tasks/${taskId}/timer/summary/daily`
+  );
+}
