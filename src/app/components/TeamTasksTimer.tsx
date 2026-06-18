@@ -141,6 +141,10 @@ export default function TeamTasksTimer({
   }
 
   useEffect(() => {
+    refreshSummary();
+  }, [orgId, taskId]);
+  
+  useEffect(() => {
     function handleRefresh() {
       refreshSummary();
     }
@@ -150,7 +154,6 @@ export default function TeamTasksTimer({
     return () => {
       window.removeEventListener("timer-summary-refresh", handleRefresh);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId, taskId]);
 
   // 🔥 STATUS AGORA VEM DO CONTEXTO (não mais local)

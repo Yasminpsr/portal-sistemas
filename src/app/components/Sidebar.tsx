@@ -1,12 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { navItems, NavNode } from "../lib/projects";
+import { useUser } from "../context/UserContext";
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, clearUser } = useUser();
+
+  function handleLogout() {
+    localStorage.removeItem("accessToken");
+    sessionStorage.removeItem("accessToken");
+    localStorage.removeItem("timerState");
+    clearUser();
+    router.push("/login");
+  }
 
   return (
     <div
@@ -16,9 +27,30 @@ export default function Sidebar() {
         "p-4",
       ].join(" ")}
     >
-      <div className="mb-6">
-        <div className="text-xl font-semibold leading-tight">Yasmin Rodrigues</div>
-        <div className="text-sm text-white/70">Contábil + Dev • Portfólio</div>
+      <div className="mb-8">
+        <div className="flex items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-white ring-1 ring-white/10">
+            {(user?.name ?? "U").charAt(0).toUpperCase()}
+          </div>
+
+          <div className="min-w-0 space-y-0">
+            <div className="truncate text-lg font-semibold leading-tight">
+              {user?.name ?? "Carregando..."}
+            </div>
+
+            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em]">
+              <span className="text-white/35">{user?.role ?? "..."}</span>
+              <span className="text-white/20">·</span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="font-medium tracking-normal text-sky-300 transition-colors hover:text-white hover:underline"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <nav className="space-y-1">

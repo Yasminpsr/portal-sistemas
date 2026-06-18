@@ -2,7 +2,11 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL!;
 
 function getToken() {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem("accessToken");
+
+  return (
+    localStorage.getItem("accessToken") ||
+    sessionStorage.getItem("accessToken")
+  );
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
